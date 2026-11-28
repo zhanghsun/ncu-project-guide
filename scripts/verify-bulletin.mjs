@@ -27,6 +27,7 @@ try {
   await homeInput.fill('保留首頁輸入');
   await page.getByRole('button', { name: '布告欄', exact: true }).click();
   await page.waitForURL('**/#bulletin-board');
+  await page.locator('.nav-item[aria-current=page]', { hasText: '布告欄' }).waitFor();
   assert.equal(await page.getByRole('button', { name: '布告欄', exact: true }).getAttribute('aria-current'), 'page');
   await count(8);
   assert.match(await filter('全部').innerText(), /08/);

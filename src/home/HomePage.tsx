@@ -1,3 +1,5 @@
+import { createRequirement } from '../data/exploration';
+import { useExploration } from '../state/ExplorationContext';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Boxes, FileText, Lightbulb, LockKeyhole, Paperclip, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -10,8 +12,9 @@ import './home.css';
 type Mode = 'idea' | 'res';
 
 export default function HomePage({ hidden, onNavigate }: { hidden: boolean; onNavigate: (page: Page) => void }) {
-  const { signedIn, openLogin } = useAuth();
+  const { signedIn, openLogin, profile } = useAuth();
   const { startPlan } = useDemo();
+  const { update } = useExploration();
   const [mode, setMode] = useState<Mode>('idea');
   const [prompt, setPrompt] = useState('');
   const [files, setFiles] = useState<string[]>([]);
@@ -23,8 +26,9 @@ export default function HomePage({ hidden, onNavigate }: { hidden: boolean; onNa
 
   const submit = () => {
     if (!signedIn) { setGate(true); return; }
+    update(createRequirement(prompt.trim(), profile));
     startPlan({ mode, prompt: prompt.trim(), files });
-    onNavigate(mode === 'res' ? 'pick' : 'workbench');
+    onNavigate(mode === 'res' ? 'pick' : 'explore');
   };
 
   return (

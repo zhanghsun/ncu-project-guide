@@ -1,3 +1,4 @@
+import Exploration from './exploration/Exploration';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Header, { type Page } from './components/Header';
 import BulletinBoard from './components/BulletinBoard';
@@ -10,6 +11,7 @@ import Workbench from './workbench/Workbench';
 
 const pageFromHash = (): Page => {
   switch (window.location.hash) {
+    case '#explore': return 'explore';
     case '#profile': return 'profile';
     case '#bulletin-board': return 'bulletin-board';
     case '#pick': return 'pick';
@@ -52,6 +54,7 @@ export default function App() {
       }} />
       <HomePage hidden={page !== 'project-plan'} onNavigate={navigate} />
       <PickPage hidden={page !== 'pick'} onNavigate={navigate} />
+      <Exploration hidden={page !== 'explore'} onNavigate={navigate} />
       <Workbench hidden={page !== 'workbench'} />
       <BulletinBoard hidden={page !== 'bulletin-board'} />
       <ProfilePage hidden={page !== 'profile'} onDirtyChange={onDirtyChange} />

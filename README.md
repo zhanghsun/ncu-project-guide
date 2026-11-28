@@ -153,3 +153,9 @@ node scripts/verify-workbench.mjs
 `npm run preview` 的正式版預覽網址為 http://127.0.0.1:4173/ncu-project-guide/ 。
 
 部署使用 GitHub 自動提供的 `GITHUB_TOKEN`，不需要新增個人 Token 或 Secrets。Repository 的公開／私人權限不會被 workflow 修改。若 Pages 功能不可用，請確認目前帳戶方案是否支援該 Repository 的 Pages。
+
+## 專案方向探索
+
+首頁開始規劃後，先進入「先找到方向，再開工」確認頁；資源選題後亦先確認方向。確認後使用原有工作區，方案比較、實作路徑、六類資源及 AI 對話維持原本 Demo 行為。探索為本機情境模擬，可修改與重設，獨立使用 `ncu.demo.exploration.v1` 分頁儲存鍵。
+
+驗證：`node scripts/verify-exploration-model.mjs`、`node scripts/verify-exploration.mjs`（瀏覽器驗證需先啟動開發伺服器）。

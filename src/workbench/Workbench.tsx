@@ -67,10 +67,23 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
   const [reply, setReply] = useState('');
   const [replyApplied, setReplyApplied] = useState(false);
   const [nodeNotes, setNodeNotes] = useState<Record<string, string>>({});
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(() => window.innerWidth > 1040);
+  const [view, setView] = useState<'overview' | 'resources' | 'compare'>('overview');
+  const [resourceFilter, setResourceFilter] = useState<ResourceCategory | 'all'>('all');
   const [messages, setMessages] = useState<Msg[]>([]);
   const [chat, setChat] = useState('');
   const [todoOpen, setTodoOpen] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 1040px)');
+    const resize = () => setDockOpen(!mobile.matches);
+    mobile.addEventListener('change', resize);
+    return () => mobile.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && window.innerWidth <= 1040 && dockOpen) { setDockOpen(false); window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.wb-fab')?.focus()); } };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [dockOpen]);
   const [newTodo, setNewTodo] = useState('');
   const [info, setInfo] = useState<Info | null>(null);
   const [handoff, setHandoff] = useState<ClosedProject | null>(null);
@@ -92,6 +105,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
     add('ai', '**多區互動是驗收條件，還是可以先做一區試作？**', ['一定要多區', '先做一區試作', '還不確定'], 'multi');
     setMessages(initial);
     setNodeNotes({});
+    setView('overview'); setResourceFilter('all');
     setThreeDay(false);
     // Reset only when a new plan is started from the home page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -105,6 +119,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
     const { key, draft } = resourceTarget;
     clearResourceTarget();
     setSelected(null);
+    setView('resources'); setResourceFilter(key);
     if (draft) toggleDraft(draft, true);
     setFlashKey(key);
     window.setTimeout(() => document.getElementById(`r-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
@@ -165,7 +180,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
         setApproach('fast');
         push('ai', '若要把預算壓在 **NT$500 內**：建議採「方案 A：先做出效果」，控制板向系學會器材室借用（NT$0）、LED 改領前組剩料（NT$0），只需自購壓電片 ×6（NT$210）與珍珠板（NT$80），總計約 **NT$290**。');
       } else if (/信|mail|老師|詢問/i.test(text)) {
-        toggleDraft('mail', true);
+        jumpTo('people', 'mail');
         setFlashKey('people');
         window.setTimeout(() => setFlashKey(null), 1600);
         push('ai', '我幫你打開了「人才與合作」格裡寫給陳〇〇老師的詢問信，可以先改成更正式或更短的版本再複製。');
@@ -179,7 +194,8 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
     setDockOpen(true);
   };
   const jumpTo = (key: ResourceCategory, draft?: DraftId) => {
-    document.getElementById(`r-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setView('resources'); setResourceFilter(key); setSelected(null);
+    window.setTimeout(() => document.getElementById(`r-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
     if (draft) toggleDraft(draft, true);
   };
   const runAction = (action: Action, item: ResItem, group: ResGroup) => {
@@ -267,14 +283,12 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
   };
 
   return (
-    <main className="wb-page" hidden={hidden} aria-labelledby="wb-title">
+    <main className="wb-page wb-organized" hidden={hidden} aria-labelledby="wb-title">
       <div className="wb-container">
         {!signedIn ? <LockedPanel /> : <>
-          <div className={`wb-layout${dockOpen ? '' : ' dock-off'}`}>
-            <div className="wb-main">
               <div className="wb-head">
                 <div>
-                  <p className="wb-eyebrow"><span aria-hidden="true">//</span> NCU / PROJECT WORKBENCH</p>
+                  <p className="wb-eyebrow"><span aria-hidden="true">//</span> NCU / PROJECT WORKBENCH<span className="wb-demo-label">Demo 情境模擬</span></p>
                   <h1 id="wb-title" className="wb-title"><span>{projectTitle}</span></h1>
                   <div className="wb-chips">
                     <button type="button" className={`wb-chip wb-chip-btn${threeDay ? ' is-active' : ''}`} aria-pressed={threeDay} title="點擊模擬期限變更重排" onClick={() => applyThreeDay(!threeDay)}>
@@ -292,6 +306,8 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
               </div>
 
+          <div className={`wb-layout${dockOpen ? '' : ' dock-off'}`}>
+            <div className="wb-main">
               <section className="bp-card wb-today c-equip" aria-label="今天先做這一件">
                 <div className="bp-card-body">
                   <div className="wb-today-row">
@@ -321,7 +337,11 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
               </section>
 
-              <section className="wb-compare-wrap" aria-labelledby="compare-title">
+              <nav className="wb-view-nav" aria-label="工作區內容切換">
+                {([{ id: 'overview', name: '實作總覽', detail: '掌握步驟與下一步' }, { id: 'resources', name: '資源與下一步', detail: '找器材、合作與場地' }, { id: 'compare', name: '做法比較', detail: '比較成本與時間' }] as const).map((item, index) => <button type="button" key={item.id} aria-pressed={view === item.id} aria-controls={`wb-panel-${item.id}`} onClick={() => setView(item.id)}><span className="wb-nav-number">0{index + 1}</span><span><strong>{item.name}</strong><small>{item.detail}</small></span></button>)}
+              </nav>
+              <div className="wb-current-approach" hidden={view !== 'overview'}><span><Check aria-hidden="true" />目前做法：<strong>{activeApproach.title}</strong></span><button type="button" className="wb-btn ghost" onClick={() => setView('compare')}>比較其他做法 <ChevronsRight aria-hidden="true" /></button></div>
+              <section id="wb-panel-compare" hidden={view !== 'compare'} className="wb-compare-wrap" aria-labelledby="compare-title">
                 <div className="wb-sec-title"><h2 id="compare-title">做法比較</h2><small>依預算與展出需求，隨時切換主路線</small></div>
                 <div className="wb-compare-grid">
                   {approaches.map(item => {
@@ -348,19 +368,22 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
               </section>
 
-              <section className="bp-card wb-flow-wrap" aria-labelledby="flow-title">
+              <section id="wb-panel-overview" hidden={view !== 'overview'} className="bp-card wb-flow-wrap" aria-labelledby="flow-title">
                 <div className="bp-card-body">
                   <div className="wb-sec-title"><h2 id="flow-title">實作路徑</h2><small>點節點，只亮出這一步用得到的資源</small></div>
                   <div className="wb-flow">
                     {flow.map((step, index) => <Fragment key={index}>
                       {index > 0 && <span className="wb-arrow" aria-hidden="true" />}
-                      {Array.isArray(step) ? <div className="wb-stack">{step.map(node => <FlowButton key={node.id} node={node} note={nodeNotes[node.id]} selected={selected === node.id} onSelect={() => setSelected(selected === node.id || !node.res.length ? null : node.id)} />)}</div>
-                        : <FlowButton node={step} note={nodeNotes[step.id]} selected={selected === step.id} onSelect={() => setSelected(selected === step.id || !step.res.length ? null : step.id)} />}
+                      {Array.isArray(step) ? <div className="wb-stack">{step.map(node => <FlowButton key={node.id} node={node} note={nodeNotes[node.id]} selected={selected === node.id} onSelect={() => { setSelected(selected === node.id || !node.res.length ? null : node.id); if (node.res.length) { setResourceFilter('all'); setView('resources'); } }} />)}</div>
+                        : <FlowButton node={step} note={nodeNotes[step.id]} selected={selected === step.id} onSelect={() => { setSelected(selected === step.id || !step.res.length ? null : step.id); if (step.res.length) { setResourceFilter('all'); setView('resources'); } }} />}
                     </Fragment>)}
                   </div>
                 </div>
               </section>
 
+              <section className="wb-resource-overview" hidden={view !== 'overview'} aria-label="六類資源入口"><div className="wb-sec-title"><h2>你可能需要的資源</h2><small>選擇一類，查看可採取的行動</small></div><div className="wb-category-grid">{resourceGroups.map(group => { const Icon = groupIcons[group.key]; return <button type="button" key={group.key} className={`wb-category-tile c-${group.key}`} onClick={() => { setSelected(null); setResourceFilter(group.key); setView('resources'); }}><Icon aria-hidden="true" /><span><strong>{group.name}</strong><small>{group.key === 'equip' && !replyApplied ? '1 件待回覆 · 優先處理' : group.countLabel}</small></span><ChevronsRight aria-hidden="true" /></button>; })}</div></section>
+              <section id="wb-panel-resources" hidden={view !== 'resources'} aria-label="資源與下一步">
+                <div className="wb-resource-nav" aria-label="資源類別篩選"><button type="button" aria-pressed={resourceFilter === 'all'} onClick={() => { setSelected(null); setResourceFilter('all'); }}>全部資源</button>{resourceGroups.map(group => { const Icon = groupIcons[group.key]; return <button type="button" className={`c-${group.key}`} key={group.key} aria-pressed={resourceFilter === group.key} onClick={() => { setSelected(null); setResourceFilter(group.key); }}><Icon aria-hidden="true" />{group.name}</button>; })}</div>
               <div className="wb-sec-title">
                 <h2>資源與下一步</h2>
                 <small>每一格各自進行——等回覆的時候，可以先做別格</small>
@@ -368,12 +391,12 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                   篩選：{selectedNode.title}<span>顯示全部</span><X aria-hidden="true" />
                 </button>}
               </div>
-              <div className="wb-res-grid">
+              <div className={`wb-res-grid${resourceFilter !== 'all' ? ' is-filtered' : ''}`}>
                 {resourceGroups.map((group, index) => {
                   const Icon = groupIcons[group.key];
                   const wide = group.items.concat(revealed.has(group.key) ? group.more : []).some(item => item.actions.some(action => action.kind === 'draft' && openDrafts.has(action.draft) && wideDrafts.includes(action.draft)));
                   const items = revealed.has(group.key) ? [...group.items, ...group.more] : group.items;
-                  return <section key={group.key} id={`r-${group.key}`} className={`bp-card wb-res c-${group.key}${wide ? ' wide' : ''}${dimmed(group.key) ? ' dim' : ''}${flashKey === group.key ? ' is-flash' : ''}`} aria-labelledby={`res-${group.key}`}>
+                  return <section hidden={resourceFilter !== 'all' && resourceFilter !== group.key} key={group.key} id={`r-${group.key}`} className={`bp-card wb-res c-${group.key}${wide ? ' wide' : ''}${dimmed(group.key) ? ' dim' : ''}${flashKey === group.key ? ' is-flash' : ''}`} aria-labelledby={`res-${group.key}`}>
                     <div className="bp-card-body">
                       <header className="wb-res-head">
                         <span className="wb-res-ico"><Icon aria-hidden="true" /></span>
@@ -390,11 +413,12 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                   </section>;
                 })}
               </div>
+              </section>
             </div>
 
-            <aside className="bp-card wb-dock" aria-label="詢問 AI">
+            <aside id="wb-ai-panel" className="bp-card wb-dock" aria-label="詢問 AI">
               <div className="bp-card-body">
-                <div className="wb-dock-head"><Sparkles aria-hidden="true" /><h2>詢問 AI</h2><button type="button" className="wb-btn ghost" onClick={() => setDockOpen(false)}>收合<ChevronsRight aria-hidden="true" /></button></div>
+                <div className="wb-dock-head"><Sparkles aria-hidden="true" /><h2>詢問 AI</h2><button type="button" className="wb-btn ghost" onClick={() => { setDockOpen(false); window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.wb-fab')?.focus()); }}>收合<ChevronsRight aria-hidden="true" /></button></div>
                 <div className="wb-msgs" ref={msgList} aria-live="polite">
                   {messages.map(message => <div key={message.id} className={`wb-msg ${message.role}`}>
                     {rich(message.text)}
@@ -413,7 +437,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
               </div>
             </aside>
           </div>
-          {!dockOpen && <button type="button" className="wb-btn primary wb-fab" onClick={() => setDockOpen(true)}><Sparkles aria-hidden="true" />詢問 AI</button>}
+          {!dockOpen && <button type="button" className="wb-btn primary wb-fab" aria-controls="wb-ai-panel" aria-expanded={dockOpen} onClick={() => setDockOpen(true)}><Sparkles aria-hidden="true" />詢問 AI</button>}
         </>}
       </div>
       {info && <InfoModal info={info} onClose={() => setInfo(null)} />}
