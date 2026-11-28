@@ -10,6 +10,7 @@ type DemoValue = {
   projectTitle: string;
   setProjectTitle: (title: string) => void;
   todos: Todo[];
+  restoreTodos: (todos: Todo[]) => void;
   hasTodo: (id: string) => boolean;
   addTodo: (id: string, text: string, source: string) => boolean;
   toggleTodo: (id: string) => void;
@@ -56,9 +57,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       tags: [{ category: 'people', label: '短時協助' }, { category: 'space', label: '測試場地' }],
       date: '12/11', members: 2, targetMembers: 3, collaboration: 'help', commitment: '短時協助，約 30 分鐘',
       goal: `完成「${title}」的最小可展示成果。`, outcome: '可現場試玩的原型與一份測試紀錄。',
-      progress: 'AI 已拆解任務，正在確認器材與場地。',
+      progress: 'Demo 任務計畫已整理，正在確認器材與場地。',
       steps: [{ title: '確認互動方式', done: true }, { title: '器材借用與單區測試', done: false }, { title: '程式與畫面整合', done: false }, { title: '整合測試', done: false }, { title: '成果展示', done: false }],
-      existingResources: ['AI 生成的任務計畫', '筆電與基本程式能力'],
+      existingResources: ['本機情境任務計畫', '筆電與基本程式能力'],
       helpNeeded: '陪我們檢查接線與第一次整合測試，約 30 分鐘。',
       resourceCounts: { people: 3, learn: 4, equip: 5, space: 2, award: 1, exp: 2 },
     };
@@ -72,7 +73,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const clearResourceTarget = () => setResourceTarget(null);
 
   return <DemoContext.Provider value={{
-    projectTitle, setProjectTitle, todos, hasTodo, addTodo, toggleTodo, removeTodo,
+    projectTitle, setProjectTitle, todos, restoreTodos: setTodos, hasTodo, addTodo, toggleTodo, removeTodo,
     boardProjects, publishProject, plan, startPlan, aiQueue, askAi, consumeAi,
     resourceTarget, jumpToResource, clearResourceTarget,
   }}>{children}</DemoContext.Provider>;

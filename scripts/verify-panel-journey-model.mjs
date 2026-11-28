@@ -1,0 +1,14 @@
+﻿import assert from 'node:assert/strict';
+import { defaultPanel, panelJourney, parseSupply, parsePanelDraft } from '../src/data/panelJourney.ts';
+const r = defaultPanel();
+assert.equal(parseSupply('目前沒有可借庫存，暫時無法借用'), 'unavailable');
+assert.equal(parseSupply('可以借用，但費用待約定'), 'available');
+assert.equal(parseSupply('是否可借還不確定'), null);
+assert.equal(parseSupply('請洽窗口'), null);
+assert.match(panelJourney(r,'unavailable').today,/替代/);
+assert.match(panelJourney(r,'available').today,/取件/);
+assert.match(panelJourney(r,'owned').today,/現有/);
+assert.match(panelJourney(r,'pending').effect,/多區/);
+assert.doesNotMatch(panelJourney({...r,answers:{...r.answers,must:'單區亮燈即可'}},'pending').tasks.join(),/擴展多區/);
+assert.equal(parsePanelDraft(null),null); assert.equal(parsePanelDraft({version:99}),null);
+console.log('PASS panel journey model: available/unavailable/unknown replies, owned board, required multi-zone result and invalid storage.');

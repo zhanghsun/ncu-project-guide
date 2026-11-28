@@ -156,6 +156,14 @@ node scripts/verify-workbench.mjs
 
 ## 專案方向探索
 
-首頁開始規劃後，先進入「先找到方向，再開工」確認頁；資源選題後亦先確認方向。確認後使用原有工作區，方案比較、實作路徑、六類資源及 AI 對話維持原本 Demo 行為。探索為本機情境模擬，可修改與重設，獨立使用 `ncu.demo.exploration.v1` 分頁儲存鍵。
+首頁開始規劃後，先進入「先找到方向，再開工」確認頁；資源選題後亦先確認方向。互動展板確認後進入既有工作區，需求會帶入路徑、下一步、詢問草稿與開工摘要；其他題目先保留探索草稿，並提供明確的展板示例切換入口。探索為本機情境模擬，可修改與重設，獨立使用 `ncu.demo.exploration.v1` 分頁儲存鍵。
 
 驗證：`node scripts/verify-exploration-model.mjs`、`node scripts/verify-exploration.mjs`（瀏覽器驗證需先啟動開發伺服器）。
+
+## 錄影主線與本機草稿
+
+登入 Demo 帳號，首頁選「兩週做互動展板」→ 確認場地條件 → 確認方向 → 貼上可借或暫不可借的 Demo 回覆並套用 → 查看開工摘要。必要成果保留，多區不會因單區試作而自動降級。未知回覆不套用。
+
+「儲存專案」將需求、待辦、器材狀態與可編輯的詢問／申請草稿存入獨立的 localStorage 鍵 `ncu.demo.panel-draft.v1`；可由「開啟已存草稿」還原，還原前會確認是否取代未儲存內容。探索重設不會刪除已存專案草稿、個人檔案或其他網站資料。所有範例費用與資源條件未實查，不會實際寄信或申請。
+
+新增驗證：`node scripts/verify-panel-journey-model.mjs`、`node scripts/verify-panel-journey.mjs`。

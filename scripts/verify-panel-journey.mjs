@@ -1,0 +1,35 @@
+﻿import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:960}});page.setDefaultTimeout(10000);
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const base=process.argv[2]||'http://127.0.0.1:5173/';const main=()=>page.locator('main:visible');
+const click=n=>main().getByRole('button',{name:n,exact:true}).click();
+try{
+ await page.goto(base);await page.getByRole('button',{name:'登入帳號',exact:true}).click();const d=page.getByRole('dialog');await d.getByLabel('帳號',{exact:true}).fill('test');await d.getByLabel('密碼',{exact:true}).fill('299792458');await d.getByRole('button',{name:'登入',exact:true}).click();await d.waitFor({state:'detached'});
+ await click('兩週做互動展板');await click('開始規劃');await click('尚未安排');
+ assert.match(await main().locator('.explore-effect').innerText(),/多區.*最終必要成果/);
+ await click('確認方向，生成實作路徑');await page.locator('#wb-title').waitFor();
+ await main().locator('.wb-confirmed-needs summary').click();assert.match(await main().locator('.wb-confirmed-needs').innerText(),/多區/);
+ assert.match(await main().locator('.wb-dock').innerText(),/預算上限：NT\$1,500/);assert.doesNotMatch(await main().locator('.wb-dock').innerText(),/多區互動是驗收條件/);
+ await click('查看開工摘要');const summary=page.getByRole('dialog');assert.match(await summary.innerText(),/接下來三件事/);assert.match(await summary.innerText(),/多區/);await page.keyboard.press('Escape');
+ await main().locator('.wb-today').getByRole('button',{name:'貼上回覆',exact:true}).click();
+ await page.locator('#r-equip textarea').fill('請聯絡窗口');await page.locator('#r-equip').getByRole('button',{name:'擷取並重新規劃'}).click();assert.match(await main().locator('.wb-today-title').innerText(),/是否可借/);
+ await page.locator('#r-equip').getByRole('button',{name:'貼上暫不可借範例'}).click();assert.match(await main().locator('.wb-today-title').innerText(),/是否可借/);
+ await page.locator('#r-equip').getByRole('button',{name:'擷取並重新規劃'}).click();assert.match(await main().locator('.wb-today-title').innerText(),/替代/);
+ await click('新增任務');await main().getByRole('textbox',{name:'新增任務',exact:true}).fill('拍攝接線測試紀錄');await main().locator('.wb-todo-add').getByRole('button',{name:'加入',exact:true}).click();
+ await page.locator('.wb-resource-nav').getByRole('button',{name:'人才與合作',exact:true}).click();await page.locator('#r-people').getByRole('button',{name:'寫詢問信',exact:true}).click();await page.locator('#r-people textarea').fill('我的展板詢問草稿，保留多區成果');
+ await click('儲存專案');assert.match(await main().locator('.wb-save-notice').innerText(),/草稿已儲存/);
+ const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('ncu.demo.panel-draft.v1')));assert.equal(stored.supply,'unavailable');assert.equal(stored.mail.body,'我的展板詢問草稿，保留多區成果');assert.ok(stored.todos.some(t=>t.text==='拍攝接線測試紀錄'));
+ await page.reload();page.once('dialog',d=>d.accept());await click('開啟已存草稿');await page.getByText('已開啟本機草稿，需求、待辦與草稿內容已還原。',{exact:true}).waitFor();
+ assert.match(await main().locator('.wb-today-title').innerText(),/替代/);
+ await click('其他待辦與備案（3）');assert.match(await main().locator('.wb-todos').innerText(),/拍攝接線/);
+ await main().locator('.wb-today').getByRole('button',{name:'貼上回覆',exact:true}).click();await page.locator('#r-equip').getByRole('button',{name:'貼上範例回覆'}).click();await page.locator('#r-equip').getByRole('button',{name:'擷取並重新規劃'}).click();assert.match(await main().locator('.wb-today-title').innerText(),/取件/);
+ await click('查看開工摘要');assert.match(await page.getByRole('dialog').innerText(),/多區/);mkdirSync('.local',{recursive:true});await page.screenshot({path:'.local/panel-launch-summary.png',fullPage:true});await page.keyboard.press('Escape');
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('button',{name:'開工',exact:true}).click();await click('模糊點子：機械手臂');await click('開始規劃');await click('搬移物品');await click('儲存方向草稿');assert.ok(page.url().endsWith('#explore'));assert.match(await main().innerText(),/其他方向不會套用展板任務/);
+ await click('體驗互動展板完整流程');assert.match(await main().getByLabel('專案名稱',{exact:true}).inputValue(),/展板/);
+ await main().locator('.explore-outline summary').click(); await main().getByRole('button',{name:'修改必要功能',exact:true}).click(); await main().getByLabel('新的必要功能').fill('單區亮燈即可'); page.once('dialog',d=>d.accept()); await click('儲存回答'); await click('尚未安排'); await click('確認方向，生成實作路徑'); await page.locator('#wb-title').waitFor(); assert.match(await main().locator('.wb-confirmed-needs').innerText(),/單區互動成果/); await click('查看開工摘要'); assert.doesNotMatch(await page.getByRole('dialog').innerText(),/擴展多區/); await page.keyboard.press('Escape');
+ assert.deepEqual(errors,[]);console.log('PASS full panel Demo: requirements, summary, unknown/negative/positive replies, manual apply, todo, persistent editable draft, reload restore, mobile and unsupported direction boundary.');
+}finally{await browser.close();}

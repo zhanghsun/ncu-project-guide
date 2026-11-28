@@ -1,3 +1,5 @@
+import { createRequirement } from '../data/exploration';
+import { PANEL_EXAMPLE, panelJourney } from '../data/panelJourney';
 ﻿import { useEffect, useRef, useState } from 'react';
 import type { Page } from '../components/Header';
 import { answer, buildPlan, changeDirection, directions, nextQuestion, type Direction, type Field } from '../data/exploration';
@@ -10,7 +12,7 @@ const labels: Record<Field, string> = { goal: '專案目標', scene: '使用情�
 export default function Exploration({ hidden, onNavigate }: { hidden: boolean; onNavigate: (p: Page) => void }) {
   const { state, update, confirm, reset } = useExploration();
   const { setProjectTitle, startPlan, plan: originalPlan } = useDemo();
-  const { notify } = useAuth();
+  const { notify, profile } = useAuth();
   const [other, setOther] = useState('');
   const [outlineOpen, setOutlineOpen] = useState(() => window.innerWidth > 850);
   useEffect(() => { const resize = () => setOutlineOpen(window.innerWidth > 850); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize); }, []);
@@ -24,7 +26,7 @@ export default function Exploration({ hidden, onNavigate }: { hidden: boolean; o
   const plan = buildPlan(r);
   const choose = (d: Direction) => { update(changeDirection(r, d)); setCompare(false); setEditing(null); notify('已選擇方向，請確認建議與必要成果；不適用的後續回答已清除。'); };
   const apply = (field: Field, value: string) => { if (!value.trim()) return; if (editing === 'must' && r.explicit.some(x => !value.includes(x))) { if (!window.confirm('這會修改原本明確指定的必要功能，確定以新內容取代？')) return; update({ ...answer({ ...r, explicit: [] }, field, value.trim()), explicit: [value.trim()] }); } else update(answer(r, field, value.trim())); setEditing(null); setOther(''); };
-  const generate = () => { confirm(); setProjectTitle(r.title); startPlan({ mode: originalPlan.mode, prompt: r.input, files: originalPlan.files }); notify('已確認專案方向，進入原本的實作路徑工作區'); onNavigate('workbench'); };
+  const generate = () => { confirm(); if (r.direction !== 'panel') { notify('方向草稿已保留。本階段完整工作區以互動展板為示例，請選擇下方示例繼續體驗。'); return; } setProjectTitle(r.title); startPlan({ mode: originalPlan.mode, prompt: r.input, files: originalPlan.files }); notify('已確認專案方向，進入原本的實作路徑工作區'); onNavigate('workbench'); };
   return <main className="wb-page" hidden={hidden}><div className="wb-container explore">
     <div className="wb-head"><div><p className="wb-eyebrow">// NCU / DIRECTION EXPLORATION</p><h1 className="wb-title">先找到方向，<span>再開工</span>。</h1><p className="wb-sub">構想輸入 → 專案方向探索 → 確認需求 → 實作路徑</p></div><span className="wb-chip">Demo 情境模擬 · 本機規則</span></div>
     <div className="explore-grid"><section className="explore-dialog" aria-label="探索對話">
@@ -40,7 +42,7 @@ export default function Exploration({ hidden, onNavigate }: { hidden: boolean; o
           <p className="demo-note">切換方向會清除不適用的後續回答，保留已明確指定的必要功能、期限與預算。</p>
         </>}
       </article>
-      <article className="explore-card"><h2>確認專案需求</h2><p>可隨時先建立草稿。校園線索不代表已取得協助，所有價格維持待確認。</p><button className="wb-btn accent" onClick={generate}>{r.answers.goal && r.answers.outcome && r.answers.deadline && r.answers.budget && !r.reconfirmMust ? '確認方向，生成實作路徑' : '保留未知條件，建立草稿路徑'}</button></article>
+      <article className="explore-card"><h2>確認專案需求</h2>{r.direction === 'panel' ? <div className="explore-effect"><strong>你的選擇會這樣帶入計畫</strong><p>{panelJourney(r, 'pending').effect}</p><p>期限：{r.answers.deadline || '待確認'} · 預算上限：{r.answers.budget || '待確認'}。未知項目將保留為待辦。</p></div> : <div className="explore-effect"><strong>本方向目前提供探索草稿</strong><p>本階段完整工作區示例為「互動展板」，其他方向不會套用展板任務。</p><button className="wb-btn" onClick={() => { update(createRequirement(PANEL_EXAMPLE, profile)); setCompare(false); setEditing(null); }}>體驗互動展板完整流程</button></div>}<p>可隨時先建立草稿。校園線索不代表已取得協助，所有價格維持待確認。</p><button className="wb-btn accent" onClick={generate}>{r.direction !== 'panel' ? '儲存方向草稿' : r.answers.goal && r.answers.outcome && r.answers.deadline && r.answers.budget && !r.reconfirmMust ? '確認方向，生成實作路徑' : '保留未知條件，建立草稿路徑'}</button></article>
       <button className="wb-btn ghost" onClick={() => { if (window.confirm('重設本次探索？個人檔案、布告欄與其他專案資料會保留。')) { reset(); onNavigate('project-plan'); } }}>重設本次探索</button>
     </section>
     <details className="explore-outline" open={outlineOpen} onToggle={e => setOutlineOpen(e.currentTarget.open)}><summary>專案輪廓 · 點此展開／收合</summary><div className="explore-card"><small>方向與名稱為情境建議，可修改；確認下方需求後才會產生計畫。</small><label className="explore-label">專案名稱<input value={r.title} onChange={e => update({ ...r, title: e.target.value })} /></label>

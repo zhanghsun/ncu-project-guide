@@ -1,3 +1,4 @@
+import { readPanelDraft } from '../data/panelJourney';
 import { createRequirement } from '../data/exploration';
 import { useExploration } from '../state/ExplorationContext';
 import { useEffect, useRef, useState } from 'react';
@@ -73,10 +74,10 @@ export default function HomePage({ hidden, onNavigate }: { hidden: boolean; onNa
       <div className="home-extras">
         {gate && <div ref={gateRef} className="home-gate" role="alert">
           <LockKeyhole aria-hidden="true" />
-          <p><strong>登入後才能使用 AI 拆解計畫。</strong><span>AI 會依你的身分（一般學生／社團）判斷能借的資源（Demo 帳號 <code>test</code>）。</span></p>
+          <p><strong>登入 Demo 帳號後即可體驗完整流程。</strong><span>本機情境模擬，未串接 AI 或真實資源查詢（Demo 帳號 <code>test</code>）。</span></p>
           <button className="member-button primary" type="button" onClick={openLogin}>登入帳號</button>
         </div>}
-        <div className="home-examples">
+        <div className="home-demo-guide"><strong>錄影建議：兩週做互動展板</strong><span>確認成果 → 找到下一步 → 處理器材回覆 → 帶著摘要開工</span>{readPanelDraft() && <button className="wb-btn" type="button" onClick={() => { if (!signedIn) { setGate(true); return; } onNavigate('workbench'); }}>前往已儲存草稿</button>}<small>Demo 情境模擬 · 本機資料，不會實際寄送或申請</small></div><div className="home-examples">
           <span className="home-label">{mode === 'res' ? 'RES /' : 'TRY /'}</span>
           {examplePrompts[mode].map(example => <button type="button" className="example-chip" key={example.label} onClick={() => setPrompt(example.text)}>{example.label}</button>)}
         </div>

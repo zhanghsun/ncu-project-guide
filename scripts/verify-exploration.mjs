@@ -27,13 +27,14 @@ try {
     if (!await options.count()) break;
     await options.first().click();
   }
+  await click('儲存方向草稿');
+  assert.ok(page.url().endsWith('#explore'));
+  await click('體驗互動展板完整流程');
+  await click('尚未安排');
   await click('確認方向，生成實作路徑');
   await page.locator('#wb-title').waitFor();
-  assert.match(await page.locator('#wb-title').innerText(), /人控搬移機械手臂/);
-  // The original workbench, resource cards and AI dock are used unchanged.
+  assert.match(await page.locator('#wb-title').innerText(), /互動展板/);
   assert.equal(await main().locator('.wb-res').count(), 6);
-  assert.equal(await main().locator('.wb-dock').count(), 1);
-  assert.equal(await main().locator('.plan-grid').count(), 0);
   await page.getByRole('button', { name: '開工', exact: true }).click();
   await click('我手上有資源'); await click('控制板＋兩顆按鈕＋筆電'); await click('開始規劃');
   await main().locator('.idea').first().getByRole('button', { name: /選這題/ }).click();
@@ -41,10 +42,8 @@ try {
   await page.locator('main:visible .explore-outline').waitFor();
   assert.match(await main().getByLabel('專案名稱', { exact: true }).inputValue(), /校園議題投票台/);
   assert.match(await main().innerText(), /控制板/);
-  await click('保留未知條件，建立草稿路徑');
-  await page.locator('#wb-title').waitFor();
-  assert.equal(await page.locator('#wb-title').innerText(), '校園議題投票台');
-  assert.equal(await main().locator('.wb-res').count(), 6);
+  await click('儲存方向草稿');
+  assert.ok(page.url().endsWith('#explore'));
   await page.goto(base + '#explore');
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -52,5 +51,5 @@ try {
   page.once('dialog', d => d.accept()); await click('重設本次探索');
   assert.equal(await page.evaluate(() => localStorage.getItem('ncu.demo.profile.v1')), profile);
   assert.deepEqual(errors, []);
-  console.log('PASS: exploration and comparison, confirmation returns to original workbench, resource selection, original resource cards/AI dock, mobile and isolated reset.');
+  console.log('PASS: exploration and comparison, unsupported directions stay in exploration, explicit panel sample switch, resource selection, mobile and isolated reset.');
 } finally { await browser.close(); }

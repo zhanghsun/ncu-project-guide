@@ -18,6 +18,8 @@ try {
 
   // Home page: examples, resource legend with tooltips, login gate when signed out.
   assert.equal(await page.locator('.home-legend .legend-item').count(), 6);
+  await page.getByRole('button', { name: '我有一個點子', exact: true }).click();
+  await page.getByRole('button', { name: '我有一個點子', exact: true }).click();
   await page.getByRole('button', { name: '兩週做互動展板', exact: true }).click();
   assert.match(await page.getByRole('textbox', { name: '描述你的點子' }).inputValue(), /互動展板/);
   await page.getByRole('button', { name: '開始規劃' }).click();
@@ -41,19 +43,18 @@ try {
   assert.match(await page.locator('.pick-prompt').innerText(), /控制板/);
   assert.match(await page.locator('.idea').first().innerText(), /約 10 天/);
   await page.screenshot({ path: '.local/pick-desktop.png', fullPage: true });
-  await page.locator('.idea').first().getByRole('button', { name: /選這題/ }).click();
+  await page.locator('.idea').nth(2).getByRole('button', { name: /選這題/ }).click();
   await page.waitForURL('**/#explore');
   await page.locator('main:visible').getByRole('button', { name: '保留未知條件，建立草稿路徑' }).click();
   await page.waitForURL('**/#workbench');
   await page.locator('#wb-title').waitFor();
-  assert.equal(await page.locator('#wb-title').innerText(), '校園議題投票台');
+  assert.equal(await page.locator('#wb-title').innerText(), '敲擊式互動展板');
 
   // Notification deep-link jumps directly to equipment reply draft & marks only that item read.
   await page.getByRole('button', { name: /^通知/ }).click();
   assert.equal(await page.locator('.notify-item.is-unread').count(), 4);
   await page.locator('.notify-item').first().click();
-  await page.locator('#r-equip textarea').waitFor();
-  assert.equal(await page.locator('#r-equip textarea').isVisible(), true);
+  await page.locator('#r-equip').getByText('本次已有控制板', { exact: false }).waitFor();
   await page.getByRole('button', { name: /^通知/ }).click();
   assert.equal(await page.locator('.notify-item.is-unread').count(), 3);
   await page.keyboard.press('Escape');
@@ -64,6 +65,15 @@ try {
   assert.equal(await page.locator('#wb-title').innerText(), '敲擊式互動展板');
 
   await page.getByRole('button', { name: '全部資源', exact: true }).click();
+  await page.getByRole('button', { name: '開工', exact: true }).click();
+  await page.getByRole('button', { name: '我有一個點子', exact: true }).click();
+  await page.getByRole('button', { name: '兩週做互動展板', exact: true }).click();
+  await page.getByRole('button', { name: '開始規劃', exact: true }).click();
+  await page.locator('main:visible').getByRole('button', { name: '尚未安排', exact: true }).click();
+  await page.locator('main:visible').getByRole('button', { name: '確認方向，生成實作路徑', exact: true }).click();
+  await page.locator('main:visible').getByRole('navigation', { name: '工作區內容切換' }).getByRole('button', { name: /資源與下一步/ }).click();
+  await page.getByRole('button', { name: '全部資源', exact: true }).click();
+  await page.locator('#r-equip').getByRole('button', { name: '貼上回覆，重新規劃' }).click();
   // Workbench: 6 resource cards (2 columns with dock open, 3 columns when dock collapsed).
   assert.equal(await page.locator('.wb-res').count(), 6);
   const colsOpen = await page.evaluate(() => getComputedStyle(document.querySelector('.wb-res-grid')).gridTemplateColumns.split(' ').length);
@@ -73,7 +83,7 @@ try {
   await page.getByRole('navigation', { name: '工作區內容切換' }).getByRole('button', { name: /做法比較/ }).click();
   await page.locator('.wb-approach').nth(1).getByRole('button', { name: '改用此方案' }).click();
   assert.match(await page.locator('.wb-organized > .wb-container > .wb-head .wb-chips').innerText(), /930/);
-  await page.getByRole('button', { name: /期限 14 天/ }).click();
+  await page.getByRole('button', { name: /期限 兩週/ }).click();
   assert.match(await page.locator('.wb-organized > .wb-container > .wb-head .wb-chips').innerText(), /3 天/);
   await page.getByRole('button', { name: /期限 3 天/ }).click();
 
@@ -88,7 +98,7 @@ try {
   await page.locator('#r-people').getByRole('button', { name: '寫詢問信' }).click();
   assert.equal(await page.locator('#r-people').evaluate(el => el.classList.contains('wide')), true);
   await page.locator('#r-people').getByRole('button', { name: '更正式一點' }).click();
-  assert.match(await page.locator('#r-people textarea').inputValue(), /冒昧來信/);
+  assert.match(await page.locator('#r-people textarea').inputValue(), /敬啟者/);
 
   // Space identity switch + form draft.
   await page.locator('#r-space').getByRole('button', { name: '社團主辦', exact: true }).click();
@@ -99,7 +109,7 @@ try {
   // Equipment reply paste -> re-plan updates Today card & status.
   await page.locator('#r-equip').getByRole('button', { name: '貼上範例回覆' }).click();
   await page.locator('#r-equip').getByRole('button', { name: /擷取並重新規劃/ }).click();
-  assert.match(await page.locator('.wb-today-title').innerText(), /12\/4 下午到器材室取控制板/);
+  assert.match(await page.locator('.wb-today-title').innerText(), /約定控制板取件/);
 
   // AI dock quick-ask chips + option cards + collapse (3 cols) / expand.
   await page.locator('.wb-quick-prompts button', { hasText: '預算' }).click();

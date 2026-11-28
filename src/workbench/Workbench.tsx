@@ -1,3 +1,5 @@
+import { useExploration } from '../state/ExplorationContext';
+import { defaultPanel, panelJourney, parseSupply, readPanelDraft, PANEL_DRAFT_KEY, replyExamples, type Supply, type PanelDraft } from '../data/panelJourney';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight, BookMarked, Bookmark, BookOpen, Building2, Check, ChevronsRight,
@@ -10,7 +12,7 @@ import Modal from '../components/Modal';
 import { ContactModal, HandoffModal } from '../components/ProjectModals';
 import type { BulletinProject, ClosedProject, ResourceCategory } from '../data/bulletinProjects';
 import {
-  approaches, borrowRules, flow, identities, quickPrompts, resourceGroups, sampleReply, sentInquiry,
+  approaches as baseApproaches, borrowRules, flow as baseFlow, identities, quickPrompts, resourceGroups as baseGroups,
   teacherMail, textDrafts, wideDrafts,
   type Action, type ActionIcon, type ApproachId, type DraftId, type FlowNode, type Identity, type Info, type ResGroup, type ResItem, type Status,
 } from '../data/workbench';
@@ -49,9 +51,19 @@ function InfoModal({ info, onClose }: { info: Info; onClose: () => void }) {
 export default function Workbench({ hidden }: { hidden: boolean }) {
   const { signedIn, notify, profile } = useAuth();
   const {
-    projectTitle, todos, addTodo, toggleTodo, removeTodo, hasTodo, publishProject,
+    projectTitle, setProjectTitle, todos, restoreTodos, startPlan, addTodo, toggleTodo, removeTodo, hasTodo, publishProject,
     boardProjects, plan, aiQueue, consumeAi, resourceTarget, clearResourceTarget,
   } = useDemo();
+  const { state: exploration, restore: restoreRequirement, update: updateRequirement } = useExploration();
+  const requirement = exploration.confirmed?.direction === 'panel' && exploration.confirmed.title === projectTitle ? exploration.confirmed : { ...defaultPanel(), title: projectTitle };
+  const [supply, setSupply] = useState<Supply>('pending');
+  const owned = requirement.resources.some(r => r.active && /控制板/.test(r.label));
+  const effectiveSupply = owned ? 'owned' : supply;
+  const journey = panelJourney(requirement, effectiveSupply);
+  const [savedDraft, setSavedDraft] = useState(readPanelDraft);
+  const restoring = useRef<PanelDraft | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [openDrafts, setOpenDrafts] = useState<Set<DraftId>>(new Set());
   const [revealed, setRevealed] = useState<Set<ResourceCategory>>(new Set());
@@ -65,7 +77,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
   const [texts, setTexts] = useState(textDrafts);
   const [form, setForm] = useState({ name: '互動展板試玩展', org: identities.group.org, date: '2026/12/11（五）13:00–17:00', people: '約 60 人（流動）', setup: '展板 1 座、桌子 2 張、插座 1 組' });
   const [reply, setReply] = useState('');
-  const [replyApplied, setReplyApplied] = useState(false);
+  const replyApplied = effectiveSupply === 'available';
   const [nodeNotes, setNodeNotes] = useState<Record<string, string>>({});
   const [dockOpen, setDockOpen] = useState(() => window.innerWidth > 1040);
   const [view, setView] = useState<'overview' | 'resources' | 'compare'>('overview');
@@ -93,20 +105,30 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
   const chatFile = useRef<HTMLInputElement>(null);
   const todoInput = useRef<HTMLInputElement>(null);
 
+  const approaches = baseApproaches.map(a => ({ ...a, summary: `${a.id === 'fast' ? '先完成單區試作，再依必要成果整合。' : '以可重複使用外殼與穩定走線整合。'} ${journey.effect}`, budgetChip: `Demo 估算 ${a.id === 'fast' ? 'NT$490' : 'NT$930+'} / 上限 ${requirement.answers.budget || '待確認'}` }));
+  const flow = baseFlow.map(step => { const adapt = (n: FlowNode) => ({ ...n, title: n.goal ? projectTitle : n.id === 'sensor' ? !requirement.answers.must ? '單區試作（範圍待確認）' : journey.multi ? '單區試作→多區整合' : '單區感測亮燈' : n.title, note: n.id === 'show' ? requirement.answers.deadline || '期限待確認' : n.note }); return Array.isArray(step) ? step.map(adapt) : adapt(step); });
+  const resourceGroups = baseGroups.map(g => ({ ...g, items: g.items.map(item => item.id === 'board' && owned ? { ...item, title: '本次已有控制板', meta: '優先使用已確認投入的設備；先檢查接線與相容性，無需重複借用。', actions: [{ label: '加入接線檢查待辦', kind: 'todo' as const, todo: '檢查現有控制板接線與相容性' }] } : item) }));
   const push = (role: Msg['role'], text: string, options?: string[], step?: string) => setMessages(previous => [...previous, { id: ++msgId.current, role, text, options, step }]);
   const later = (fn: () => void, delay = 450) => window.setTimeout(fn, delay);
 
   useEffect(() => {
+    const nextJourney = panelJourney(requirement, owned ? 'owned' : restoring.current?.supply || 'pending');
     const initial: Msg[] = [];
     const add = (role: Msg['role'], text: string, options?: string[], step?: string) => initial.push({ id: ++msgId.current, role, text, options, step });
     if (plan.prompt) add('me', plan.prompt);
     if (plan.files.length) add('me', `已附上文件：${plan.files.join('、')}`);
-    add('ai', `我把「兩週、NT$1,500 的${projectTitle}」拆成 5 個任務，左邊 6 格是找到的資源。\n先確認一件會影響做法的事：`);
-    add('ai', '**多區互動是驗收條件，還是可以先做一區試作？**', ['一定要多區', '先做一區試作', '還不確定'], 'multi');
+    add('ai', `Demo 計畫：${projectTitle}。期限：${requirement.answers.deadline || '待確認'}；預算上限：${requirement.answers.budget || '待確認'}。\n必要成果：${requirement.answers.must || '待確認'}。\n${nextJourney.effect}\n下一步：${nextJourney.today}。左側資源是示例線索，尚未實際查詢或取得協助。`);
     setMessages(initial);
+    restoreTodos(todos.map(t => t.id === 'seed-borrow' ? { ...t, text: nextJourney.today } : t));
     setNodeNotes({});
     setView('overview'); setResourceFilter('all');
-    setThreeDay(false);
+    setApproach('fast'); setIdent('group'); setChat(''); setThreeDay(false); setSupply('pending'); setReply(''); setSummaryOpen(false); setSaveNotice('');
+    setOpenDrafts(new Set());
+    const body = `您好，我們正在準備「${projectTitle}」，用途為${requirement.answers.scene || '待確認'}。\n必要成果：${requirement.answers.must || '待確認'}\n預期交付：${requirement.answers.outcome || '待確認'}\n期限：${requirement.answers.deadline || '待確認'}；預算上限：${requirement.answers.budget || '待確認'}。\n本次已有：${requirement.resources.filter(r => r.active).map(r => r.label).join('、') || '待盤點'}。\n想請問相關資源的資格、費用、檔期與操作注意事項。尚未申請或取得協助。\n（Demo 草稿，未寄出）`;
+    setMail({ subject: `詢問「${projectTitle}」接線與觸發測試`, body });
+    setTexts({ club: { subject: `詢問「${projectTitle}」技術協助`, body }, audit: { subject: `詢問「${projectTitle}」相關課程旁聽`, body }, quote: { subject: `詢問「${projectTitle}」材料報價`, body } });
+    setForm({ name: projectTitle, org: identities.group.org, date: requirement.answers.deadline || '待確認', people: '待確認', setup: requirement.answers.outcome || '待確認' });
+    if (restoring.current) { const d = restoring.current; setApproach(d.approach); setIdent(d.ident); setThreeDay(d.threeDay); setSupply(d.supply); setReply(d.reply); setMail(d.mail); setTexts(d.texts); setForm(d.form); setNodeNotes(d.nodeNotes); restoring.current = null; setSaveNotice('已開啟本機草稿，需求、待辦與草稿內容已還原。'); }
     // Reset only when a new plan is started from the home page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.version]);
@@ -130,18 +152,18 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
 
   const changeIdent = (next: Identity) => { setIdent(next); setForm(previous => ({ ...previous, org: identities[next].org })); };
   const toggleDraft = (draft: DraftId, force?: boolean) => setOpenDrafts(previous => { const next = new Set(previous); const open = force ?? !next.has(draft); if (open) next.add(draft); else next.delete(draft); return next; });
-  const copy = (text: string, message = '已複製，可以貼到 Gmail 自行寄出') => { navigator.clipboard?.writeText(text).catch(() => undefined); notify(message); };
-  const todo = (id: string, text: string, source: string) => notify(addTodo(id, text, source) ? `已加入我的待辦：${text}` : '這件事已經在待辦裡了');
+  const copy = (text: string, message = '已複製草稿；尚未寄送') => { navigator.clipboard?.writeText(text).then(() => notify(message)).catch(() => notify('無法使用剪貼簿，請選取文字自行複製')); };
+  const todo = (id: string, text: string, source: string) => { setTodoOpen(true); notify(addTodo(id, text, source) ? `已加入我的待辦：${text}` : '這件事已經在待辦裡了'); };
 
   const applyThreeDay = (enabled: boolean) => {
     setThreeDay(enabled);
     if (enabled) {
       setApproach('fast');
       setNodeNotes(previous => ({ ...previous, board: '改用紙板 ✎', test: '桌面試玩 ✎', show: '3 天後 ✎' }));
-      push('ai', '已切換為 **3 天急件重排**：展板改用紙板試作、整合測試改為桌面試玩；若公開展出仍為必要條件，場地格將保留「場地尚未確認」阻礙。');
+      push('ai', '已切換為 **3 天急件重排**：以紙板進行前期試作，最終必要成果維持；多區與公開展出若來不及完成，會保留為風險，不會自動降為單區交付。');
     } else {
       setNodeNotes(previous => { const next = { ...previous }; delete next.board; delete next.test; delete next.show; return next; });
-      push('ai', '已還原為 **14 天完整計畫**，恢復原定展板製作與正式展示時程。');
+      push('ai', `已還原原定期限：${requirement.answers.deadline || '待確認'}。必要成果維持。`);
     }
   };
 
@@ -175,23 +197,26 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
     push('me', text);
     if (preset === undefined) setChat('');
     later(() => {
-      if (/三天|3\s*天|縮短|期限/.test(text)) push('ai', '如果期限縮成三天：我會先把「單區桌面試玩」當交付成果，展板製作改用紙板；多區若仍必須，就標記為阻礙並列出待確認的器材交期。\n（Demo 回覆）', ['套用這個調整', '先不要'], 'three');
+      if (/三天|3\s*天|縮短|期限/.test(text)) push('ai', '如果期限縮成三天：建議先做單區試作來驗證接線，最終必要成果維持；多區整合與場地若來不及確認，保留為風險。\n（Demo 回覆）', ['套用這個調整', '先不要'], 'three');
       else if (/預算|省錢|500|花費/.test(text)) {
         setApproach('fast');
-        push('ai', '若要把預算壓在 **NT$500 內**：建議採「方案 A：先做出效果」，控制板向系學會器材室借用（NT$0）、LED 改領前組剩料（NT$0），只需自購壓電片 ×6（NT$210）與珍珠板（NT$80），總計約 **NT$290**。');
+        push('ai', 'Demo 估算：部分耗材約 **NT$290**，控制板借用費、其他材料與加工費仍待確認，不能視為零元。建議先詢價；預算上限維持已確認需求，必要功能不變。');
       } else if (/信|mail|老師|詢問/i.test(text)) {
         jumpTo('people', 'mail');
         setFlashKey('people');
         window.setTimeout(() => setFlashKey(null), 1600);
         push('ai', '我幫你打開了「人才與合作」格裡寫給陳〇〇老師的詢問信，可以先改成更正式或更短的版本再複製。');
-      } else push('ai', `收到：「${text}」。我會把它記到計畫備註，並檢查哪些資源格需要更新。\n（Demo 回覆）`);
+      } else push('ai', `收到：「${text}」。這段自由文字尚未套用到計畫。可使用上方操作確認資源條件，或返回探索修改需求。\n（Demo 回覆）`);
     }, 450);
   };
   const applyReply = () => {
-    if (!reply.trim()) { notify('請先貼上器材室的回覆內容'); return; }
-    setReplyApplied(true); toggleDraft('reply', false);
-    push('ai', '我從回覆擷取到：**跨系可借、12/4 下午可取件、押學生證、免費、不可攜出**。\n已把「控制板＋麵包板」改為可借用，今天的第一步也換成「12/4 到器材室取件」。個案回覆先保留在本組，不會變成共用規則。');
-    setDockOpen(true);
+    const result = parseSupply(reply);
+    if (!result) { notify('資訊不足，未更新計畫。請補充是否可借，或使用明確標示的 Demo 範例。'); return; }
+    restoreTodos(todos.map(t => t.id === 'seed-borrow' ? { ...t, text: panelJourney(requirement, result).today, done: false } : t));
+    setSupply(result); toggleDraft('reply', false);
+    const next = panelJourney(requirement, result);
+    push('ai', `已套用本機規則：${result === 'available' ? '模擬回覆顯示可借，仍需約定取件與確認費用' : '模擬回覆顯示暫不可借，保留必要成果並先找替代來源'}。下一步：${next.today}。必要功能不變：${requirement.answers.must || '待確認'}。`);
+    setSaveNotice(`計畫已更新：${next.today}。記得儲存本機草稿。`); setDockOpen(true);
   };
   const jumpTo = (key: ResourceCategory, draft?: DraftId) => {
     setView('resources'); setResourceFilter(key); setSelected(null);
@@ -205,7 +230,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
       case 'toast': notify(action.message); break;
       case 'info': setInfo(action.info); break;
       case 'handoff': { const project = boardProjects.find(entry => entry.id === action.project && entry.status === 'closed'); if (project && project.status === 'closed') setHandoff(project); break; }
-      case 'publish': notify(publishProject(projectTitle) ? `已將「${projectTitle}」刊登到布告欄，可到布告欄查看` : '這個專案已經在布告欄上了'); break;
+      case 'publish': notify(publishProject(projectTitle) ? `已模擬刊登「${projectTitle}」到本頁布告欄，未對外發布，可到布告欄查看` : '這個專案已經在布告欄上了'); break;
     }
   };
   const downloadForm = () => {
@@ -217,14 +242,25 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
 
   const selectedNode = (flow.flat() as FlowNode[]).find(node => node.id === selected);
   const dimmed = (key: ResourceCategory) => !!selectedNode && selectedNode.res.length > 0 && !selectedNode.res.includes(key);
-  const statusOf = (item: ResItem): [Status, string] | undefined => item.ident ? identities[ident].status : item.id === 'board' && replyApplied ? ['ok', '12/4 可取件'] : item.status;
-  const metaOf = (item: ResItem) => item.id === 'board' && replyApplied ? '系學會器材室｜跨系可借・押學生證・免費・不可攜出' : item.meta;
-  const today = replyApplied
-    ? { title: '12/4 下午到器材室取控制板', note: '取件後就能開始單區測試；記得帶學生證押件' }
-    : { title: '確認控制板能否在 12/4 前借到', note: '確認器材後，才能開始單區測試' };
+  const statusOf = (item: ResItem): [Status, string] | undefined => item.id === 'board' ? effectiveSupply === 'owned' ? ['ok', '本次已有'] : effectiveSupply === 'available' ? ['ok', '模擬回覆：可借'] : effectiveSupply === 'unavailable' ? ['no', '模擬回覆：暫不可借'] : ['pending', '等待確認'] : item.ident ? identities[ident].status : item.status;
+  const metaOf = (item: ResItem) => item.id === 'board' && reply ? `本次模擬回覆：${reply}` : item.meta;
+  const today = { title: journey.today, note: journey.limits[0] };
   const activeApproach = approaches.find(item => item.id === approach)!;
   const openTodos = todos.filter(item => !item.done).length;
 
+  const saveDraft = () => {
+    const draft: PanelDraft = { version: 1, savedAt: new Date().toISOString(), requirement: structuredClone(requirement), todos, supply, reply, approach, ident, threeDay, mail, texts, form, nodeNotes };
+    try { localStorage.setItem(PANEL_DRAFT_KEY, JSON.stringify(draft)); setSavedDraft(draft); setSaveNotice('草稿已儲存在此瀏覽器。可用「開啟已存草稿」還原；不含登入或個人聯絡資料。'); notify('本機草稿已儲存'); }
+    catch { setSaveNotice('瀏覽器無法儲存草稿，請先複製開工摘要保留本次資料。'); }
+  };
+  const openSavedDraft = () => {
+    const d = readPanelDraft();
+    if (!d) { notify('找不到有效的本機草稿，請先儲存。'); return; }
+    if (!window.confirm('開啟已存草稿會取代目前未儲存的工作區內容，確定繼續？')) return;
+    restoring.current = d; restoreRequirement(d.requirement); setProjectTitle(d.requirement.title); restoreTodos(d.todos);
+    startPlan({ mode: 'idea', prompt: d.requirement.input, files: [] });
+  };
+  const summaryText = [projectTitle, `我要完成：${requirement.answers.must || '待確認'}`, `交付成果：${requirement.answers.outcome || '待確認'}`, `期限：${threeDay ? '3 天（風險試算，必要成果維持）' : requirement.answers.deadline || '待確認'}；預算上限：${requirement.answers.budget || '待確認'}`, `今天先做：${journey.today}`, ...journey.tasks.map((x,i) => `${i+1}. ${x}`), ...journey.limits, 'Demo 情境模擬，未實際申請或寄送。'].join('\n');
   const renderDraft = (draft: DraftId) => {
     switch (draft) {
       case 'mail': return <div className="wb-draft" key={draft}>
@@ -233,7 +269,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
         <div className="wb-draft-acts">
           <button type="button" className="wb-btn primary" onClick={() => copy(`${mail.subject}\n\n${mail.body}`)}><Copy aria-hidden="true" />複製到 Gmail</button>
           <a className="wb-btn" href={gmailUrl(mail.subject, mail.body)} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />在 Gmail 開啟</a>
-          {(['formal', 'short', 'default'] as const).filter(variant => variant !== mailVariant).map(variant => <button type="button" className="wb-btn" key={variant} onClick={() => { setMailVariant(variant); setMail({ ...mail, body: teacherMail[variant] }); }}>{variant === 'formal' ? '更正式一點' : variant === 'short' ? '更短' : '還原原稿'}</button>)}
+          {(['formal', 'short', 'default'] as const).filter(variant => variant !== mailVariant).map(variant => <button type="button" className="wb-btn" key={variant} onClick={() => { setMailVariant(variant); setMail({ ...mail, body: `${variant === 'formal' ? '敬啟者：\n' : ''}${mail.body}${variant === 'formal' ? '\n敬祝 順心' : ''}` }); }}>{variant === 'formal' ? '更正式一點' : variant === 'short' ? '更短' : '還原原稿'}</button>)}
           <button type="button" className="wb-btn ghost" onClick={() => toggleDraft('mail', false)}>收起</button>
         </div>
       </div>;
@@ -242,10 +278,10 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
         <label>內容（可直接修改）<textarea className="short" value={value.body} onChange={event => setTexts({ ...texts, [draft]: { ...value, body: event.target.value } })} /></label>
         <div className="wb-draft-acts"><button type="button" className="wb-btn primary" onClick={() => copy(`${value.subject}\n\n${value.body}`)}><Copy aria-hidden="true" />複製內容</button><button type="button" className="wb-btn ghost" onClick={() => toggleDraft(draft, false)}>收起</button></div>
       </div>; }
-      case 'sent': return <div className="wb-draft" key={draft}><p className="wb-draft-label">11/27 已寄出・系學會器材室</p><p className="wb-sent">{sentInquiry}</p><div className="wb-draft-acts"><button type="button" className="wb-btn ghost" onClick={() => toggleDraft('sent', false)}>收起</button></div></div>;
+      case 'sent': return <div className="wb-draft" key={draft}><p className="wb-draft-label">本機詢問紀錄示例・未實際寄出</p><p className="wb-sent">{`「${projectTitle}」本機詢問草稿：${requirement.answers.must || '必要功能待確認'}；${requirement.answers.deadline || '期限待確認'}。想請問控制板取得方式、受訓要求、攜出規範、費用與押金。（Demo 示意，未實際寄出）`}</p><div className="wb-draft-acts"><button type="button" className="wb-btn ghost" onClick={() => toggleDraft('sent', false)}>收起</button></div></div>;
       case 'reply': return <div className="wb-draft" key={draft}>
         <label>貼上收到的回覆<textarea className="short" value={reply} placeholder="把器材室、場地窗口或店家的回覆貼在這裡" onChange={event => setReply(event.target.value)} /></label>
-        <div className="wb-draft-acts"><button type="button" className="wb-btn primary" onClick={applyReply}><Sparkles aria-hidden="true" />擷取並重新規劃</button><button type="button" className="wb-btn" onClick={() => setReply(sampleReply)}>貼上範例回覆</button><button type="button" className="wb-btn ghost" onClick={() => toggleDraft('reply', false)}>收起</button></div>
+        <div className="wb-draft-acts"><button type="button" className="wb-btn primary" onClick={applyReply}><Sparkles aria-hidden="true" />擷取並重新規劃</button><button type="button" className="wb-btn" onClick={() => setReply(replyExamples.available)}>貼上範例回覆</button><button type="button" className="wb-btn" onClick={() => setReply(replyExamples.unavailable)}>貼上暫不可借範例</button><p className="demo-note">只在你按下套用後更新計畫；未聯繫器材室。自由文字無法判定時會保留待確認。</p><button type="button" className="wb-btn ghost" onClick={() => toggleDraft('reply', false)}>收起</button></div>
       </div>;
       case 'form': return <div className="wb-draft" key={draft}>
         <div className="wb-two">
@@ -292,20 +328,22 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                   <h1 id="wb-title" className="wb-title"><span>{projectTitle}</span></h1>
                   <div className="wb-chips">
                     <button type="button" className={`wb-chip wb-chip-btn${threeDay ? ' is-active' : ''}`} aria-pressed={threeDay} title="點擊模擬期限變更重排" onClick={() => applyThreeDay(!threeDay)}>
-                      <Clock aria-hidden="true" />{threeDay ? '期限 3 天（急件重排）' : '期限 14 天（12/11）'}<ArrowLeftRight aria-hidden="true" />
+                      <Clock aria-hidden="true" />{threeDay ? '期限 3 天（風險試算）' : `期限 ${requirement.answers.deadline || '待確認'}`}<ArrowLeftRight aria-hidden="true" />
                     </button>
                     <span className="wb-chip"><Wallet aria-hidden="true" />{activeApproach.budgetChip}</span>
                     <span className="wb-chip"><Users aria-hidden="true" />{ident === 'club' ? '社團主辦・2 人' : '一般學生小組・2 人'}</span>
-                    <span className="wb-chip"><Flag aria-hidden="true" />社團成果展</span>
+                    <span className="wb-chip"><Flag aria-hidden="true" />{requirement.answers.scene || '情境待確認'}</span>
                   </div>
                 </div>
                 <div className="wb-head-acts">
                   <button type="button" className="wb-btn" onClick={() => { setTodoOpen(true); window.setTimeout(() => todoInput.current?.focus(), 0); }}><Plus aria-hidden="true" />新增任務</button>
                   <button type="button" className="wb-btn" onClick={() => notify(publishProject(projectTitle) ? `已將「${projectTitle}」刊登到布告欄` : '這個專案已經在布告欄上了')}><Pin aria-hidden="true" />刊登到布告欄</button>
-                  <button type="button" className="wb-btn primary" onClick={() => notify('專案已儲存（Demo，僅保留於本次頁面）')}><Save aria-hidden="true" />儲存專案</button>
+                  <button type="button" className="wb-btn primary" onClick={saveDraft}><Save aria-hidden="true" />儲存專案</button><button type="button" className="wb-btn" disabled={!savedDraft} title={savedDraft ? `儲存時間：${new Date(savedDraft.savedAt).toLocaleString('zh-TW')}` : '尚無本機草稿'} onClick={openSavedDraft}>開啟已存草稿</button>
                 </div>
               </div>
 
+          {saveNotice && <p className="wb-save-notice" role="status">{saveNotice}</p>}
+          <details className="wb-confirmed-needs"><summary>本次已確認需求 · {!requirement.answers.must ? '必要成果待確認' : journey.multi ? '多區互動為必要成果' : '單區互動成果'}<span>查看需求與計畫的對應</span></summary><div><p><strong>必要功能：</strong>{requirement.answers.must || '待確認'}</p><p><strong>交付成果：</strong>{requirement.answers.outcome || '待確認'}</p><p><strong>計畫怎麼安排：</strong>{journey.effect}</p><p><strong>本次投入：</strong>{requirement.resources.filter(r => r.active).map(r => r.label).join('、') || '待盤點'}</p><button type="button" className="wb-btn" onClick={() => { updateRequirement(structuredClone(requirement)); window.location.hash = 'explore'; }}>返回修改需求</button></div></details>
           <div className={`wb-layout${dockOpen ? '' : ' dock-off'}`}>
             <div className="wb-main">
               <section className="bp-card wb-today c-equip" aria-label="今天先做這一件">
@@ -337,6 +375,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
               </section>
 
+<div className="wb-summary-entry"><span>已整理需求與下一步，準備開工</span><button type="button" className="wb-btn" onClick={() => setSummaryOpen(true)}><FileText aria-hidden="true" />查看開工摘要</button></div>
               <nav className="wb-view-nav" aria-label="工作區內容切換">
                 {([{ id: 'overview', name: '實作總覽', detail: '掌握步驟與下一步' }, { id: 'resources', name: '資源與下一步', detail: '找器材、合作與場地' }, { id: 'compare', name: '做法比較', detail: '比較成本與時間' }] as const).map((item, index) => <button type="button" key={item.id} aria-pressed={view === item.id} aria-controls={`wb-panel-${item.id}`} onClick={() => setView(item.id)}><span className="wb-nav-number">0{index + 1}</span><span><strong>{item.name}</strong><small>{item.detail}</small></span></button>)}
               </nav>
@@ -357,7 +396,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                         <h3>{item.title}</h3>
                         <p className="wb-approach-sum">{item.summary}</p>
                         <dl className="wb-approach-meta">
-                          <div><dt>已知支出</dt><dd>{item.knownCost}</dd></div>
+                          <div><dt>示例材料估算</dt><dd>{item.knownCost}</dd></div>
                           <div><dt>待報價</dt><dd>{item.pendingQuote}</dd></div>
                           <div><dt>所需時間</dt><dd>{item.timeNeeded}</dd></div>
                           <div><dt>最容易卡住</dt><dd>{item.risk}</dd></div>
@@ -381,12 +420,12 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
               </section>
 
-              <section className="wb-resource-overview" hidden={view !== 'overview'} aria-label="六類資源入口"><div className="wb-sec-title"><h2>你可能需要的資源</h2><small>選擇一類，查看可採取的行動</small></div><div className="wb-category-grid">{resourceGroups.map(group => { const Icon = groupIcons[group.key]; return <button type="button" key={group.key} className={`wb-category-tile c-${group.key}`} onClick={() => { setSelected(null); setResourceFilter(group.key); setView('resources'); }}><Icon aria-hidden="true" /><span><strong>{group.name}</strong><small>{group.key === 'equip' && !replyApplied ? '1 件待回覆 · 優先處理' : group.countLabel}</small></span><ChevronsRight aria-hidden="true" /></button>; })}</div></section>
+              <section className="wb-resource-overview" hidden={view !== 'overview'} aria-label="六類資源入口"><div className="wb-sec-title"><h2>你可能需要的資源</h2><small>選擇一類，查看可採取的行動</small></div><div className="wb-category-grid">{resourceGroups.map(group => { const Icon = groupIcons[group.key]; return <button type="button" key={group.key} className={`wb-category-tile c-${group.key}`} onClick={() => { setSelected(null); setResourceFilter(group.key); setView('resources'); }}><Icon aria-hidden="true" /><span><strong>{group.name}</strong><small>{group.key === 'equip' && effectiveSupply === 'pending' ? '1 件待回覆 · 優先處理' : group.countLabel}</small></span><ChevronsRight aria-hidden="true" /></button>; })}</div></section>
               <section id="wb-panel-resources" hidden={view !== 'resources'} aria-label="資源與下一步">
                 <div className="wb-resource-nav" aria-label="資源類別篩選"><button type="button" aria-pressed={resourceFilter === 'all'} onClick={() => { setSelected(null); setResourceFilter('all'); }}>全部資源</button>{resourceGroups.map(group => { const Icon = groupIcons[group.key]; return <button type="button" className={`c-${group.key}`} key={group.key} aria-pressed={resourceFilter === group.key} onClick={() => { setSelected(null); setResourceFilter(group.key); }}><Icon aria-hidden="true" />{group.name}</button>; })}</div>
               <div className="wb-sec-title">
                 <h2>資源與下一步</h2>
-                <small>每一格各自進行——等回覆的時候，可以先做別格</small>
+                <small>以下為示例資料；費用、日期與資格尚未實查</small>
                 {selectedNode && <button type="button" className="wb-filter-pill" onClick={() => setSelected(null)}>
                   篩選：{selectedNode.title}<span>顯示全部</span><X aria-hidden="true" />
                 </button>}
@@ -430,7 +469,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
                 </div>
                 <div className="wb-dock-in">
                   <button type="button" className="wb-btn" aria-label="附上文件" title="附上文件" onClick={() => chatFile.current?.click()}><Paperclip aria-hidden="true" /></button>
-                  <input ref={chatFile} type="file" multiple hidden onChange={event => { const names = Array.from(event.target.files || []).map(file => file.name); event.target.value = ''; if (!names.length) return; push('me', `已附上文件：${names.join('、')}`); later(() => push('ai', `收到 ${names.length} 份文件，我會從裡面擷取規格、日期與費用，更新相關的資源格。\n（Demo 回覆）`)); }} />
+                  <input ref={chatFile} type="file" multiple hidden onChange={event => { const names = Array.from(event.target.files || []).map(file => file.name); event.target.value = ''; if (!names.length) return; push('me', `已附上文件：${names.join('、')}`); later(() => push('ai', `收到 ${names.length} 份文件，目前只記錄檔名，未讀取內容或更新需求。\n（Demo 回覆）`)); }} />
                   <textarea value={chat} aria-label="輸入給 AI 的訊息" placeholder="例如：期限改成三天會怎樣？" onChange={event => setChat(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendChat(); } }} />
                   <button type="button" className="wb-btn primary" onClick={() => sendChat()}><Send aria-hidden="true" />送出</button>
                 </div>
@@ -440,9 +479,10 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
           {!dockOpen && <button type="button" className="wb-btn primary wb-fab" aria-controls="wb-ai-panel" aria-expanded={dockOpen} onClick={() => setDockOpen(true)}><Sparkles aria-hidden="true" />詢問 AI</button>}
         </>}
       </div>
+      {summaryOpen && <Modal title="你的開工摘要" eyebrow="DEMO / READY TO START" onClose={() => setSummaryOpen(false)}><div className="wb-launch-summary"><p className="wb-code">{projectTitle}</p><h3>我要完成什麼</h3><p>{requirement.answers.must || '必要功能待確認'}</p><p>交付：{requirement.answers.outcome || '待確認'}</p><h3>今天先做什麼</h3><p className="wb-summary-today">{journey.today}</p><h3>接下來三件事</h3><ol>{journey.tasks.map(task => <li key={task}>{task}</li>)}</ol><h3>還需要確認什麼</h3><ul>{journey.limits.map(item => <li key={item}>{item}</li>)}</ul><p className="demo-note">Demo 情境模擬 · 未實際申請、寄送或取得協助。期限：{threeDay ? '3 天（風險試算）' : requirement.answers.deadline || '待確認'}；預算上限：{requirement.answers.budget || '待確認'}。</p></div><div className="dialog-actions"><button className="wb-btn" onClick={() => copy(summaryText, '已複製開工摘要')}>複製摘要</button><button className="wb-btn primary" onClick={saveDraft}>儲存本機草稿</button></div></Modal>}
       {info && <InfoModal info={info} onClose={() => setInfo(null)} />}
       {handoff && <HandoffModal project={handoff} saved={hasTodo(`board-${handoff.id}`)} onClose={() => setHandoff(null)} onSave={() => todo(`board-${handoff.id}`, `參考交接卡：${handoff.title}`, '作品與經驗')} onContact={() => { setContactProject(handoff); setHandoff(null); }} closeLabel="返回工作台" />}
-      {contactProject && <ContactModal project={contactProject} onClose={() => setContactProject(null)} onSubmit={() => { setContactProject(null); notify(`已傳訊給「${contactProject.title}」計畫人（對方同意後才顯示聯絡方式）`); }} />}
+      {contactProject && <ContactModal project={contactProject} onClose={() => setContactProject(null)} onSubmit={() => { setContactProject(null); notify(`已完成「${contactProject.title}」聯絡流程模擬，未實際傳送或交換聯絡方式`); }} />}
     </main>
   );
 }

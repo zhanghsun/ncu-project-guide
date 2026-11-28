@@ -10,9 +10,9 @@ import './workbench.css';
 
 export default function PickPage({ hidden, onNavigate }: { hidden: boolean; onNavigate: (page: Page) => void }) {
   const { signedIn, notify, profile } = useAuth();
-  const { setProjectTitle, plan, askAi } = useDemo();
+  const { plan } = useDemo();
   const { update } = useExploration();
-  const choose = (title: string) => { update(createRequirement(plan.prompt, profile, title)); setProjectTitle(title); onNavigate('explore'); notify(`已選擇「${title}」，請先確認方向`); };
+  const choose = (title: string) => { update(createRequirement(plan.prompt, profile, title)); onNavigate('explore'); notify(`已選擇「${title}」，請先確認方向`); };
   return (
     <main className="wb-page" hidden={hidden} aria-labelledby="pick-title">
       <div className="wb-container">
@@ -55,8 +55,8 @@ export default function PickPage({ hidden, onNavigate }: { hidden: boolean; onNa
                   ))}
                 </div>
                 <div className="idea-acts">
-                  <button type="button" className="wb-btn accent" onClick={() => choose(idea.title)}>選這題・帶入計畫<ArrowRight aria-hidden="true" /></button>
-                  <button type="button" className="wb-btn" onClick={() => { setProjectTitle(idea.title); askAi(`想先聊聊「${idea.title}」嗎？我可以說明最小成果怎麼驗收、還缺的「${idea.gap.text}」要先找誰確認。`); choose(idea.title); }}><MessageSquare aria-hidden="true" />問 AI</button>
+                  <button type="button" className="wb-btn accent" onClick={() => choose(idea.title)}>選這題・確認方向<ArrowRight aria-hidden="true" /></button>
+                  <button type="button" className="wb-btn" onClick={() => choose(idea.title)}><MessageSquare aria-hidden="true" />問 AI</button>
                 </div>
               </div>
             </article>)}

@@ -22,7 +22,7 @@ function read(): State {
   } catch { /* Storage unavailable: keep the flow in memory. */ }
   return emptyState();
 }
-type Value = { state: State; update: (draft: Requirement) => void; confirm: () => void; reset: () => void };
+type Value = { state: State; update: (draft: Requirement) => void; confirm: () => void; restore: (r: Requirement) => void; reset: () => void };
 const Context = createContext<Value | null>(null);
 export function ExplorationProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(read);
@@ -39,7 +39,7 @@ export function ExplorationProvider({ children }: { children: ReactNode }) {
     state, update: draft => save({ ...state, draft }),
     // Only this explicit confirmation publishes a new snapshot to the existing workbench route.
     confirm: () => save({ ...state, confirmed: state.draft ? structuredClone(state.draft) : null, revision: state.revision + 1 }),
-    reset,
+    restore: r => save({ draft: r, confirmed: structuredClone(r), revision: state.revision + 1 }), reset,
   }}>{children}</Context.Provider>;
 }
 export function useExploration() {
