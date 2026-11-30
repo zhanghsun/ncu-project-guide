@@ -267,7 +267,7 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
   };
 
   return (
-    <main className="wb-page" hidden={hidden} aria-labelledby="wb-title">
+    <main className="wb-page wb-page--workbench" hidden={hidden} aria-labelledby="wb-title">
       <div className="wb-container">
         {!signedIn ? <LockedPanel /> : <>
           <div className={`wb-layout${dockOpen ? '' : ' dock-off'}`}>
@@ -392,8 +392,8 @@ export default function Workbench({ hidden }: { hidden: boolean }) {
               </div>
             </div>
 
-            <aside className="bp-card wb-dock" aria-label="詢問 AI">
-              <div className="bp-card-body">
+            <aside className="wb-dock" aria-label="詢問 AI">
+              <div className="wb-dock-body">
                 <div className="wb-dock-head"><Sparkles aria-hidden="true" /><h2>詢問 AI</h2><button type="button" className="wb-btn ghost" onClick={() => setDockOpen(false)}>收合<ChevronsRight aria-hidden="true" /></button></div>
                 <div className="wb-msgs" ref={msgList} aria-live="polite">
                   {messages.map(message => <div key={message.id} className={`wb-msg ${message.role}`}>
