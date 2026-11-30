@@ -324,7 +324,7 @@
 .wb-res.c-equip { --res-tint: #f4e7bf; --res-accent: #765820; }
 .wb-res.c-space { --res-tint: #dcecd9; --res-accent: #416249; }
 .wb-res.c-award { --res-tint: #e7ddf4; --res-accent: #634e80; }
-.wb-res.c-exp { --res-tint: #e8e1d7; --res-accent: #68584a; }
+.wb-res.c-exp { --res-tint: #d9dfe1; --res-accent: #454f57; }
 .wb-res.wide { grid-column: span 2; }
 .wb-res.dim { opacity: .28; filter: grayscale(.8); }
 .wb-res.is-flash::before { background: var(--orange); }
